@@ -23,7 +23,7 @@ impl Decoder for Lz4Block {
     fn decode_chunk<W: Write + ?Sized>(chunk: &[u8], w: &mut W) -> io::Result<u64> {
         match lz4_compress::decompress(chunk) {
             Ok(buf) => io::copy(&mut Cursor::new(&buf), w),
-            Err(e) => Err(io::Error::new(io::ErrorKind::Other, e)),
+            Err(e) => Err(io::Error::other(e)),
         }
     }
 }
