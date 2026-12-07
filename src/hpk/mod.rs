@@ -26,6 +26,9 @@ const HEADER_LENGTH: u8 = 36;
 const SEC_TO_UNIX_EPOCH: i64 = 11_644_473_600;
 const WINDOWS_TICKS: i64 = 10_000_000;
 
+const EXTENDED_OFFSET_FLAG: u64 = 1 << 31;
+const EXTENDED_OFFSET_SHIFT: u32 = 8;
+
 type HpkResult<T> = Result<T, HpkError>;
 
 #[derive(Debug)]
@@ -46,6 +49,21 @@ impl From<io::Error> for HpkError {
 impl From<walkdir::Error> for HpkError {
     fn from(err: walkdir::Error) -> HpkError {
         HpkError::WalkDir(err)
+    }
+}
+
+/// Decode an HPK extent.
+///
+/// When bit 31 of the length is set, the offset is stored
+/// in units of 256 bytes rather than individual bytes.
+fn decode_extent(offset: u64, length: u64) -> (u64, u64) {
+    if length & EXTENDED_OFFSET_FLAG != 0 {
+        (
+            offset << EXTENDED_OFFSET_SHIFT,
+            length & !EXTENDED_OFFSET_FLAG,
+        )
+    } else {
+        (offset, length)
     }
 }
 
@@ -79,10 +97,12 @@ impl Header {
     fn read_from<T: Read>(mut r: T) -> HpkResult<Self> {
         let mut sig = [0; 4];
         r.read_exact(&mut sig)?;
-        if !sig.eq(&HPK_SIG) {
+
+        if sig != HPK_SIG {
             return Err(HpkError::InvalidHeader);
         }
-        Ok(Header {
+
+        let mut header = Header {
             _identifier: sig,
             data_offset: r.read_u32::<LE>()?,
             fragments_per_file: r.read_u32::<LE>()?,
@@ -92,7 +112,17 @@ impl Header {
             _unknown5: r.read_u32::<LE>()?,
             fragmented_filesystem_offset: u64::from(r.read_u32::<LE>()?),
             fragmented_filesystem_length: u64::from(r.read_u32::<LE>()?),
-        })
+        };
+
+        let (offset, length) = decode_extent(
+            header.fragmented_filesystem_offset,
+            header.fragmented_filesystem_length,
+        );
+
+        header.fragmented_filesystem_offset = offset;
+        header.fragmented_filesystem_length = length;
+
+        Ok(header)
     }
 
     fn write(&self, w: &mut dyn Write) -> HpkResult<()> {
@@ -125,8 +155,11 @@ pub struct Fragment {
 
 impl Fragment {
     fn read_from<T: Read>(mut r: T) -> HpkResult<Fragment> {
-        let offset = u64::from(r.read_u32::<LE>()?);
-        let length = u64::from(r.read_u32::<LE>()?);
+        let raw_offset = u64::from(r.read_u32::<LE>()?);
+        let raw_length = u64::from(r.read_u32::<LE>()?);
+
+        let (offset, length) = decode_extent(raw_offset, raw_length);
+
         Ok(Fragment { offset, length })
     }
 
@@ -877,6 +910,88 @@ where
         Ok(Fragment::new(position, n))
     }
     // }}}
+}
+
+#[cfg(test)]
+mod extended_offset_tests {
+    use super::*;
+
+    #[test]
+    fn standard_extent() {
+        assert_eq!(decode_extent(0x0000_0024, 0x0000_00EA), (36, 234),);
+    }
+
+    #[test]
+    fn extended_root_directory() {
+        assert_eq!(
+            decode_extent(0x0111_5DE0, 0x8000_00DA),
+            (4_586_332_160, 218),
+        );
+    }
+
+    #[test]
+    fn extended_filesystem_table() {
+        assert_eq!(
+            decode_extent(0x0111_60B9, 0x8000_A000),
+            (4_586_518_784, 40_960),
+        );
+    }
+
+    #[test]
+    fn maximum_extended_offset() {
+        assert_eq!(
+            decode_extent(0xFFFF_FFFF, 0x8000_0001),
+            ((1u64 << 40) - 256, 1),
+        );
+    }
+
+    #[test]
+    fn read_extended_fragment() {
+        let mut data = Vec::new();
+
+        data.extend_from_slice(&0x0111_5DE0u32.to_le_bytes());
+        data.extend_from_slice(&0x8000_00DAu32.to_le_bytes());
+
+        let fragment = Fragment::read_from(data.as_slice()).unwrap();
+
+        assert_eq!(fragment.offset, 4_586_332_160);
+        assert_eq!(fragment.length, 218);
+    }
+
+    #[test]
+    fn read_extended_header() {
+        let mut data = b"BPUL".to_vec();
+
+        let fields: [u32; 8] = [
+            36,          // Data offset
+            1,           // Fragments per file
+            0xFFFF_FFFF, // Unknown
+            0,           // Residual offset
+            0,           // Residual count
+            1,           // Unknown
+            0x0111_60B9, // Filesystem offset
+            0x8000_A000, // Filesystem length
+        ];
+
+        for field in fields {
+            data.extend_from_slice(&field.to_le_bytes());
+        }
+
+        let header = Header::read_from(data.as_slice()).unwrap();
+
+        assert_eq!(header.fragments_per_file, 1);
+
+        assert_eq!(header.fragmented_filesystem_offset, 4_586_518_784,);
+
+        assert_eq!(header.fragmented_filesystem_length, 40_960,);
+
+        assert_eq!(header.filesystem_entries(), 5120);
+
+        assert_eq!(
+            header.fragmented_filesystem_offset + header.fragmented_filesystem_length,
+            4_586_559_744,
+        );
+    }
 }
 
 // vim: fdm=marker
