@@ -605,6 +605,7 @@ fn process_filedates<P: AsRef<Path>>(dest: P, r: &mut FragmentedReader<&File>) -
 
             let path = dest.as_ref().join(entry[1]);
             if is_valid!(path) {
+                #[allow(deprecated)]
                 filetime::set_file_times(path, ft, ft)?;
             } else {
                 // Remove the first component of the path and try again because
@@ -614,6 +615,7 @@ fn process_filedates<P: AsRef<Path>>(dest: P, r: &mut FragmentedReader<&File>) -
 
                 let path = dest.as_ref().join(comps.as_path());
                 if is_valid!(path) {
+                    #[allow(deprecated)]
                     filetime::set_file_times(path, ft, ft)?;
                 }
             }
@@ -715,6 +717,7 @@ impl CreateOptions {
     /// Tropico 5 and Victor Vran don't seem to use it anymore.
     ///
     fn filedates_value_for_path<P: AsRef<Path>>(&self, path: P) -> HpkResult<i64> {
+        #[allow(deprecated)]
         let ft = filetime::FileTime::from_last_modification_time(&path.as_ref().metadata()?);
         let filetime = ft.seconds();
 

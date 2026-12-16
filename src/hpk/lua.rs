@@ -71,13 +71,13 @@ mod parser {
         take(3_usize)(i)
     }
     fn luac_int32(i: &[u8]) -> IResult<&[u8], Bits> {
-        value(Bits::Int32, verify(le_u32, |val| *val == LUAC_INT32))(i)
+        value(Bits::Int32, verify(le_u32, |val| *val == LUAC_INT32)).parse(i)
     }
     fn luac_int64(i: &[u8]) -> IResult<&[u8], Bits> {
-        value(Bits::Int64, verify(le_u64, |val| *val == LUAC_INT64))(i)
+        value(Bits::Int64, verify(le_u64, |val| *val == LUAC_INT64)).parse(i)
     }
     fn luac_num(i: &[u8]) -> IResult<&[u8], f64> {
-        verify(le_f64, |val| *val == LUAC_NUM)(i)
+        verify(le_f64, |val| *val == LUAC_NUM).parse(i)
     }
 
     pub fn check_invalid_header(i: &[u8]) -> IResult<&[u8], Bits> {
@@ -88,7 +88,8 @@ mod parser {
         alt((
             terminated(luac_int32, luac_num),
             terminated(luac_int64, luac_num),
-        ))(i)
+        ))
+        .parse(i)
     }
 
     pub fn check_valid_header(i: &[u8]) -> IResult<&[u8], Bits> {
@@ -99,7 +100,8 @@ mod parser {
         alt((
             terminated(luac_int32, luac_num),
             terminated(luac_int64, luac_num),
-        ))(i)
+        ))
+        .parse(i)
     }
 }
 

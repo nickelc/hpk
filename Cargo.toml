@@ -24,26 +24,26 @@ name = "hpk"
 path = "src/main.rs"
 
 [dependencies]
-byteorder = "1"
-filetime = "0.2"
-flate2 = "1"
-glob="0.3"
-lz4-compress="0.1"
-walkdir="2"
-tempfile="3"
-zstd = "0.12"
+byteorder = "1.5.1"
+filetime = "0.2.0"
+flate2 = "1.1.11"
+glob = "0.3.4"
+lz4-compress="0.1.1"
+walkdir = "3.1.1"
+tempfile = "3.27.0"
+zstd = "0.14.5"
 
 [dependencies.nom]
-version = "7.1"
+version = "8.0.0"
 default-features = false
 
 [dependencies.clap]
 default-features = false
 features = ["std", "cargo", "help", "usage", "error-context"]
-version = "4.4"
+version = "4.6.10"
 
 [dependencies.lz4]
-version="1"
+version="1.28.1"
 optional=true
 
 [profile.release]
