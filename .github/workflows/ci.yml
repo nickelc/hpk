@@ -9,7 +9,7 @@ jobs:
 
     steps:
       - name: Checkout sources
-        uses: actions/checkout@v3
+        uses: actions/checkout@v7
 
       - name: Run clippy
         run: cargo clippy --all-features -- -D warnings
@@ -28,7 +28,7 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v3
+        uses: actions/checkout@v7
 
       - name: Fetch
         run: cargo fetch
@@ -42,7 +42,7 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v3
+        uses: actions/checkout@v7
 
       - name: Get MSRV from package metadata
         id: msrv
@@ -64,7 +64,7 @@ jobs:
 
     steps:
       - name: Checkout sources
-        uses: actions/checkout@v3
+        uses: actions/checkout@v7
 
       - name: Install rust (nightly)
         uses: dtolnay/rust-toolchain@nightly
