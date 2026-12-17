@@ -7,6 +7,7 @@ use std::path::Path;
 use std::path::PathBuf;
 
 use crate::read::FragmentedReader;
+use crate::HpkError;
 use crate::{copy, get_compression};
 use crate::{DirEntry, Fragment, Header, HpkResult};
 
@@ -35,6 +36,30 @@ pub fn walk<P: AsRef<Path>>(file: P) -> HpkResult<HpkIter> {
     };
 
     let hdr = Header::read_from(&mut f)?;
+    let file_size = f.metadata()?.len();
+    let valid_extent =
+        |offset: u64, length: u64| offset <= file_size && length <= file_size - offset;
+
+    let entry_size = u64::from(hdr.fragments_per_file) * 8;
+    if entry_size == 0
+        || hdr.fragmented_filesystem_length < entry_size
+        || hdr.fragmented_filesystem_length % entry_size != 0
+        || !valid_extent(
+            hdr.fragmented_filesystem_offset,
+            hdr.fragmented_filesystem_length,
+        )
+    {
+        return Err(HpkError::InvalidHeader);
+    }
+
+    let residual_length = hdr
+        .fragments_residual_count
+        .checked_mul(8)
+        .ok_or(HpkError::InvalidHeader)?;
+    if residual_length != 0 && !valid_extent(hdr.fragments_residual_offset, residual_length) {
+        return Err(HpkError::InvalidHeader);
+    }
+
     let mut fragments_data = Cursor::new(vec![0; hdr.fragmented_filesystem_length as usize]);
 
     f.seek(SeekFrom::Start(hdr.fragmented_filesystem_offset))?;
